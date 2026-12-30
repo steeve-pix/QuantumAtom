@@ -7,6 +7,10 @@ on:
   pull_request:
     branches: [ main, master ]
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Existing release tag to build and publish
+        type: string
 
 permissions:
   contents: read
@@ -42,6 +46,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.release_tag && format('refs/tags/{0}', inputs.release_tag) || github.ref }}
 
       - name: Configure MSVC
         if: runner.os == 'Windows'
@@ -72,11 +78,11 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           if [[ "${{ matrix.system }}" == macos-universal ]]; then
-            lipo -verify_arch arm64 x86_64 build/QuantumAtom.app/Contents/MacOS/QuantumAtom
+            lipo -archs build/QuantumAtom.app/Contents/MacOS/QuantumAtom | tr ' ' '\n' | sort | diff - <(printf '%s\n' arm64 x86_64)
             codesign --force --sign - build/QuantumAtom.app
             codesign --verify --strict build/QuantumAtom.app
           else
-            lipo -verify_arch x86_64 build/QuantumAtom
+            test "$(lipo -archs build/QuantumAtom)" = x86_64
             codesign --force --sign - build/QuantumAtom
           fi
 
@@ -103,7 +109,7 @@ jobs:
 
   release:
     needs: build
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') || inputs.release_tag
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -113,10 +119,21 @@ jobs:
           pattern: QuantumAtom-*-packages
           merge-multiple: true
           path: packages
-      - name: Publish all four packages together
+      - name: Publish release packages
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
         run: |
-          files=(packages/QuantumAtom-"${GITHUB_REF_NAME#v}"-*)
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          shopt -s nullglob
+          files=(packages/QuantumAtom-"${RELEASE_TAG#v}"-*)
           test "${#files[@]}" -eq 4
-          gh release create "$GITHUB_REF_NAME" "${files[@]}" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json assets >release.json; then
+            for file in "${files[@]}"; do
+              if ! jq -e --arg name "${file##*/}" '.assets | any(.name == $name)' release.json >/dev/null; then
+                gh release upload "$RELEASE_TAG" "$file" --repo "$GITHUB_REPOSITORY"
+              fi
+            done
+          else
+            gh release create "$RELEASE_TAG" "${files[@]}" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
+          fi
