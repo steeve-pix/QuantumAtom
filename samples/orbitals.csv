@@ -4,4 +4,6 @@ label,n,l,m,notes
 3d,3,2,0,Common d-orbital educational preset
 4f,4,3,0,Complex high-angular-momentum shape
 7i,7,6,0,High-n preview/refinement stress case
-8k,8,7,0,Maximum default n state
+8k,8,7,0,High angular momentum state
+9l,9,8,0,High angular momentum state
+10m,10,9,0,Maximum default n state

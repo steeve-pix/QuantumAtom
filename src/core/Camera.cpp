@@ -2,7 +2,7 @@
 #include <glm/gtc/matrix_transform.hpp>
 #include <algorithm>
 
-void Camera::update(int width, int height, float deltaTime) {
+void Camera::update(float deltaTime) {
     // Exponential smoothing is frame-rate independent: the same smoothness value
     // feels similar at 30 FPS and 144 FPS.
     float blend = 1.0f - expf(-smoothness * deltaTime);
@@ -12,9 +12,6 @@ void Camera::update(int width, int height, float deltaTime) {
     pitch += (targetPitch - pitch) * blend;
     distance += (targetDistance - distance) * blend;
     targetPos += (destinationTargetPos - targetPos) * blend;
-
-    (void) width;
-    (void) height;
 }
 
 void Camera::pan(float deltaX, float deltaY) {
@@ -55,8 +52,9 @@ glm::mat4 Camera::getViewMatrix() const {
 
 glm::mat4 Camera::getProjectionMatrix(int width, int height) const {
     const float aspect = height > 0 ? static_cast<float>(width) / static_cast<float>(height) : 1.0f;
-    // The far plane is intentionally large enough for n=8 orbitals.
-    return glm::perspective(glm::radians(45.0f), aspect, 0.1f, 6000.0f);
+    // Keep large orbitals visible even when their fitted camera is far back.
+    const float farPlane = std::max(6000.0f, distance + 2000.0f);
+    return glm::perspective(glm::radians(45.0f), aspect, 0.1f, farPlane);
 }
 
 glm::mat4 Camera::getViewProjectionMatrix(int width, int height) const {

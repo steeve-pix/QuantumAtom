@@ -1,21 +1,20 @@
 #version 330 core
 
-in float vNorm;
 in float vDiscard;
 in float vHeat;
-in float vPhase;
+in vec3 vSlicePosition;
 
 uniform int uRenderMode;
-uniform int uColorMap;
-uniform float uDensityThreshold;
-uniform float uIsoLevel;
-uniform float uIsoWidth;
-uniform vec3 uTintColor;
+uniform sampler2D uOrbitalAmplitude;
+flat in float vSign;
+uniform int uRealOrbitalM;
+uniform int uSignColors;
+uniform float uColorIntensity;
+uniform vec2 uColorScale;
 
 out vec4 FragColor;
 
-// Six anchor colors keep the shader lightweight while still approximating
-// familiar scientific colormaps.
+// Interpolate between six Inferno anchor colors.
 vec3 ramp6(float x, vec3 c0, vec3 c1, vec3 c2, vec3 c3, vec3 c4, vec3 c5) {
     float scaled = clamp(x, 0.0, 1.0) * 5.0;
     int band = int(min(scaled, 4.0));
@@ -27,45 +26,7 @@ vec3 ramp6(float x, vec3 c0, vec3 c1, vec3 c2, vec3 c3, vec3 c4, vec3 c5) {
     return mix(c4, c5, t);
 }
 
-vec3 colormap(float x) {
-    // These branch constants match ColorMap in include/utils/QuantumTypes.h.
-    if (uColorMap == 1) {
-        return ramp6(x,
-            vec3(0.267, 0.005, 0.329),
-            vec3(0.283, 0.141, 0.458),
-            vec3(0.254, 0.265, 0.530),
-            vec3(0.207, 0.372, 0.553),
-            vec3(0.164, 0.471, 0.558),
-            vec3(0.993, 0.906, 0.144));
-    }
-    if (uColorMap == 2) {
-        return ramp6(x,
-            vec3(0.050, 0.030, 0.528),
-            vec3(0.326, 0.006, 0.639),
-            vec3(0.568, 0.055, 0.640),
-            vec3(0.798, 0.280, 0.470),
-            vec3(0.955, 0.533, 0.286),
-            vec3(0.940, 0.975, 0.131));
-    }
-    if (uColorMap == 3) {
-        return ramp6(x,
-            vec3(0.001, 0.000, 0.014),
-            vec3(0.141, 0.063, 0.251),
-            vec3(0.361, 0.071, 0.431),
-            vec3(0.641, 0.122, 0.384),
-            vec3(0.908, 0.353, 0.224),
-            vec3(0.987, 0.991, 0.749));
-    }
-    if (uColorMap == 4) {
-        return ramp6(x,
-            vec3(0.000, 0.135, 0.304),
-            vec3(0.153, 0.247, 0.450),
-            vec3(0.310, 0.357, 0.531),
-            vec3(0.488, 0.485, 0.537),
-            vec3(0.706, 0.666, 0.458),
-            vec3(0.996, 0.909, 0.218));
-    }
-
+vec3 inferno(float x) {
     return ramp6(x,
         vec3(0.015, 0.000, 0.060),
         vec3(0.260, 0.020, 0.520),
@@ -75,50 +36,41 @@ vec3 colormap(float x) {
         vec3(1.000, 0.900, 0.420));
 }
 
+vec3 signColor(float amplitude, float heat) {
+    vec3 base = amplitude < 0.0 ? vec3(0.05, 0.32, 0.94) : vec3(0.95, 0.20, 0.05);
+    vec3 bright = amplitude < 0.0 ? vec3(0.52, 0.88, 1.0) : vec3(1.0, 0.77, 0.28);
+    return heat * mix(base, bright, heat);
+}
+
+vec3 orbitalColor(float amplitude) {
+    float density = amplitude * amplitude;
+    float signal = pow(density / uColorScale.x, uColorScale.y);
+    float heat = 1.0 - exp(-3.0 * uColorIntensity * signal);
+    if (uSignColors == 0) return inferno(heat) * smoothstep(0.0, 0.08, heat);
+
+    return signColor(amplitude, heat);
+}
+
 void main() {
-    // Vertex shader clipping and UI density thresholding both happen before any
-    // point-sprite shaping so invisible samples cost as little as possible.
+    if (uRenderMode == 5) {
+        vec2 meridian = vec2(length(vSlicePosition.xz), vSlicePosition.y);
+        float amplitude = texture(uOrbitalAmplitude, meridian * 0.5 + 0.5).r;
+        if (uRealOrbitalM != 0) {
+            float phi = atan(vSlicePosition.z, max(abs(vSlicePosition.x), 1e-8));
+            if (vSlicePosition.x < 0.0) phi = 3.14159265 - phi;
+            float angle = float(abs(uRealOrbitalM)) * phi;
+            amplitude *= uRealOrbitalM > 0 ? cos(angle) : sin(angle);
+        }
+        // A radial falloff reaches black before the texture's clamped edges.
+        float radius = length(vSlicePosition);
+        float tail = 1.0 - smoothstep(0.78, 1.0, radius);
+        FragColor = vec4(orbitalColor(amplitude) * tail, 1.0);
+        return;
+    }
+
     if (vDiscard > 0.5) discard;
-    if (vNorm < max(0.0001, uDensityThreshold)) discard;
 
-    // Iso-shell mode keeps a thin normalized-density band, giving a simple
-    // surface-like view without building a marching-cubes mesh.
-    if (uRenderMode == 2) {
-        float band = abs(vNorm - uIsoLevel);
-        if (band > uIsoWidth) discard;
-    }
-
-    vec2 cc = gl_PointCoord - vec2(0.5);
-    float distSq = dot(cc, cc);
-    if (distSq > 0.25) discard;
-
-    // gl_PointCoord is square by default; this radial mask turns every sample
-    // into a soft circular sprite.
-    float core = smoothstep(0.25, 0.0, distSq);
-    float heat = vHeat;
-    if (uRenderMode == 3) {
-        heat = clamp(heat * (0.72 + 0.34 * vPhase), 0.0, 1.0);
-    }
-
-    vec3 color = colormap(heat) * uTintColor;
-    float alpha = 1.0;
-
-    if (uRenderMode == 1) {
-        float glow = smoothstep(0.25, 0.0, distSq);
-        alpha = (0.055 + heat * 0.28) * glow;
-        color += colormap(min(1.0, heat + 0.22)) * 0.35;
-    } else if (uRenderMode == 2) {
-        float edge = 1.0 - smoothstep(0.0, uIsoWidth, abs(vNorm - uIsoLevel));
-        alpha = (0.18 + edge * 0.76) * core;
-    } else if (uRenderMode == 3) {
-        alpha = (0.10 + heat * 0.58) * core;
-        color = mix(color, vec3(0.82, 0.95, 1.0) * uTintColor, clamp(vPhase * 0.5 + 0.5, 0.0, 1.0) * 0.35);
-    } else if (uRenderMode == 4) {
-        float fog = exp(-distSq * 8.5);
-        alpha = (0.025 + heat * 0.11) * fog;
-        color = mix(color, vec3(0.55, 0.78, 1.0) * uTintColor, 0.28);
-    }
-
-    if (uRenderMode != 0 && heat < 0.025) alpha *= heat / 0.025;
-    FragColor = vec4(color, clamp(alpha, 0.0, 1.0));
+    vec2 offset = gl_PointCoord - vec2(0.5);
+    if (dot(offset, offset) > 0.25) discard;
+    FragColor = vec4(uSignColors == 0 ? inferno(vHeat) : signColor(vSign, vHeat), 1.0);
 }

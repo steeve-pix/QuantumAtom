@@ -1,6 +1,7 @@
 #pragma once
 
 #include <glm/glm.hpp>
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <string_view>
@@ -8,45 +9,21 @@
 #ifndef QUANTUMATOM_MAX_N
 // CMake can override this at compile time. Keep the source default at the
 // highest orbital currently tuned for responsive background generation.
-#define QUANTUMATOM_MAX_N 8
+#define QUANTUMATOM_MAX_N 10
 #endif
 
 #ifndef QUANTUMATOM_DEFAULT_POINT_COUNT
 // A conservative default keeps startup fast on laptops while still giving a
 // dense enough cloud for the lower orbitals.
-#define QUANTUMATOM_DEFAULT_POINT_COUNT 120000
+#define QUANTUMATOM_DEFAULT_POINT_COUNT 10000
 #endif
 
-// RenderMode values are sent directly to the cloud shaders, so keep this enum
+// RenderMode values are sent directly to the shaders, so keep this enum
 // synchronized with shaders/cloud.vert.glsl and shaders/cloud.frag.glsl.
 enum class RenderMode : int {
     DensityPoints = 0,
-    GlowBillboards = 1,
-    IsoShell = 2,
-    PhaseFlow = 3,
-    HaloFog = 4
-};
-
-// Small shader-side colormap ramps. The UI stores the selected value in config
-// and the fragment shader converts normalized density into final color.
-enum class ColorMap : int {
-    Inferno = 0,
-    Viridis = 1,
-    Plasma = 2,
-    Magma = 3,
-    Cividis = 4
-};
-
-enum class UiTheme : int {
-    Dark = 0,
-    Classic = 1,
-    Light = 2
-};
-
-enum class UiLanguage : int {
-    English = 0,
-    French = 1,
-    Spanish = 2
+    // Preserve the IDs stored by earlier versions of the app.
+    DensitySlice = 5
 };
 
 // Clipping is intentionally shader-side so switching modes does not rebuild the
@@ -58,7 +35,7 @@ enum class ClipMode : int {
     PositiveXYZ = 2
 };
 
-// Presets provide common textbook orbitals and a few high-l states through n=8.
+// Presets provide common textbook orbitals and high-l states through n=10.
 struct OrbitalPreset {
     std::string_view label;
     int n;
@@ -66,7 +43,7 @@ struct OrbitalPreset {
     int m;
 };
 
-inline constexpr std::array<OrbitalPreset, 18> kOrbitalPresets{{
+inline constexpr std::array<OrbitalPreset, 22> kOrbitalPresets{{
     {"1s", 1, 0, 0},
     {"2s", 2, 0, 0},
     {"2p", 2, 1, 0},
@@ -85,6 +62,10 @@ inline constexpr std::array<OrbitalPreset, 18> kOrbitalPresets{{
     {"7i+", 7, 6, 6},
     {"8k", 8, 7, 0},
     {"8k+", 8, 7, 7},
+    {"9l", 9, 8, 0},
+    {"9l+", 9, 8, 8},
+    {"10m", 10, 9, 0},
+    {"10m+", 10, 9, 9},
 }};
 
 /**
@@ -93,9 +74,9 @@ inline constexpr std::array<OrbitalPreset, 18> kOrbitalPresets{{
  */
 struct CloudPoint {
     glm::vec3 pos;           /**< 3D position of the point */
-    glm::vec3 vel;           /**< Velocity vector (reserved for future physics simulations) */
     float brightness;        /**< Probability density value at this location */
-    float omega;             /**< Per-point angular velocity factor for phase-flow visualization */
+    bool negative;          /**< Sign of the real wavefunction */
+    float omega;             /**< Per-point rotation speed multiplier */
 };
 
 /**
@@ -117,24 +98,26 @@ struct QuantumState {
         return n >= 1 && n <= QUANTUMATOM_MAX_N && l >= 0 && l < n && m >= -l && m <= l;
     }
     
-    /**
-     * @brief Checks if this state differs from another.
-     */
-    bool operator!=(const QuantumState& other) const {
-        return n != other.n || l != other.l || m != other.m;
-    }
-
-    bool operator==(const QuantumState& other) const {
-        return !(*this != other);
-    }
-};
-
-struct CloudBuildSettings {
-    QuantumState state;
-    int pointCount = QUANTUMATOM_DEFAULT_POINT_COUNT;
+    bool operator==(const QuantumState &other) const = default;
 };
 
 // UI and config clamps. Raising the upper limit increases memory, upload time,
 // and build-thread work, so keep it paired with progressive preview generation.
-inline constexpr int kMinimumPointCount = 25000;
+inline constexpr int kMinimumPointCount = 10000;
 inline constexpr int kMaximumPointCount = 600000;
+inline constexpr float kMinimumPointSize = 1.5f;
+inline constexpr float kMaximumPointSize = 32.0f;
+
+inline constexpr int adaptivePointCount(const QuantumState &state, int baseCount) {
+    const int shell = state.n - 1;
+    const int order = state.m < 0 ? -state.m : state.m;
+    const int radialNodes = shell - state.l;
+    const int polarNodes = state.l - order;
+
+    // Grow with shell size, then allow extra samples to resolve nodal layers.
+    // High |m| bands need fewer samples than the same shell with many nodes.
+    const std::int64_t extraTenths = std::int64_t{shell} * (shell + 4) +
+                                      5 * radialNodes + 7 * polarNodes + 2 * order;
+    const std::int64_t extra = (std::int64_t{baseCount} * extraTenths + 5000) / 10000 * 1000;
+    return static_cast<int>(std::clamp<std::int64_t>(baseCount + extra, kMinimumPointCount, kMaximumPointCount));
+}

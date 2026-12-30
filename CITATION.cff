@@ -5,9 +5,9 @@ type: software
 authors:
   - family-names: "Dim"
     given-names: "Steeve"
-repository-code: "https://github.com/steeve-pix/Atom"
-url: "https://github.com/steeve-pix/Atom"
-version: "1.1.0"
-date-released: "2026-07-02"
+repository-code: "https://github.com/steeve-pix/QuantumAtom"
+url: "https://github.com/steeve-pix/QuantumAtom"
+version: "2.1.0"
+date-released: "2026-12-30"
 license: "MIT"
 abstract: "Real-time C++23/OpenGL visualizer for hydrogen-like atomic orbitals."

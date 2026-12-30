@@ -40,4 +40,4 @@ For `n=7` and `n=8`, test with at least `250000` points. Watch generation progre
 
 ## Documentation and Gallery
 
-Screenshots and GIFs should go in `docs/media/`. Prefer filenames that identify both the orbital and render mode, such as `4f-glow.png` or `8k-preview-to-refine.gif`.
+Screenshots and GIFs should go in `docs/media/`. Prefer filenames that identify both the orbital and render mode, such as `3d-density-slice.png`.

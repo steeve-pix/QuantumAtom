@@ -5,8 +5,13 @@
 /build*/
 /out/
 /screenshots/
+/imgui.ini
 /install/
 /*.zip
 /*.tar.gz
 /src/.idea/
 /.idea
+
+.DS_Store
+/.codex/skills/cmake-project-configuration/
+/dist/

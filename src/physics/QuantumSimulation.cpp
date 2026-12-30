@@ -8,7 +8,7 @@
 
 // Computes P_l^m(x), the associated Legendre polynomial used by the angular
 // part of the spherical harmonic. The iterative recurrence avoids recursion and
-// keeps the cost predictable for the higher l values available at n=8.
+// keeps the cost predictable for high angular momentum states.
 float QuantumSimulation::associatedLegendre(int l, int m, float x) {
     x = std::clamp(x, -1.0f, 1.0f);
     int absM = std::abs(m);
@@ -62,28 +62,31 @@ float QuantumSimulation::associatedLaguerre(int k, int alpha, float x) {
     return L2;
 }
 
-// Computes |Y_l^m(theta, phi)|^2. The complex phase term exp(i*m*phi) has unit
-// magnitude, so phi is not needed for probability density.
-float QuantumSimulation::sphericalHarmonicProbability(int l, int m, float theta) {
+// Polar part of Y_l^m, using the Condon–Shortley phase in P_l^|m|.
+float QuantumSimulation::sphericalHarmonicMeridian(int l, int m, float theta) {
     int absM = std::abs(m);
     float Plm = associatedLegendre(l, absM, cosf(theta));
 
-    // Factorial normalization uses log-gamma so l=7 at n=8 does not overflow
+    // Factorial normalization uses log-gamma to avoid overflow in
     // intermediate factorial terms.
     float logNumFact = lgammaf(static_cast<float>(l - absM + 1));
     float logDenFact = lgammaf(static_cast<float>(l + absM + 1));
 
     float logNormSq = logf(2.0f * static_cast<float>(l) + 1.0f) - logf(4.0f * PI) + logNumFact - logDenFact;
-    float normSq = expf(logNormSq);
-
-    return normSq * Plm * Plm;
+    return expf(0.5f * logNormSq) * Plm;
 }
 
 // Entry point for probability density calculations based on quantum numbers.
 // Returns |R_nl(r) * Y_l^m(theta, phi)|^2 in scaled visualization units.
 float QuantumSimulation::computeProbability(float r, float theta, float phi, const QuantumState &state) {
-    if (!state.isValid() || r < 0.0f ||
-        !std::isfinite(r) || !std::isfinite(theta) || !std::isfinite(phi)) {
+    if (!std::isfinite(phi)) return 0.0f;
+    // The complex azimuthal factor has unit magnitude.
+    const float amplitude = computeMeridianAmplitude(r, theta, state);
+    return amplitude * amplitude;
+}
+
+float QuantumSimulation::computeMeridianAmplitude(float r, float theta, const QuantumState &state) {
+    if (!state.isValid() || r < 0.0f || !std::isfinite(r) || !std::isfinite(theta)) {
         return 0.0f;
     }
 
@@ -110,8 +113,5 @@ float QuantumSimulation::computeProbability(float r, float theta, float phi, con
     float radial = radNorm * expf(-rho / 2.0f) * powf(rho, static_cast<float>(state.l)) *
                    associatedLaguerre(k, alpha, rho);
 
-    float radialProbability = radial * radial;
-    float angularProbability = sphericalHarmonicProbability(state.l, state.m, theta);
-
-    return radialProbability * angularProbability;
+    return radial * sphericalHarmonicMeridian(state.l, state.m, theta);
 }

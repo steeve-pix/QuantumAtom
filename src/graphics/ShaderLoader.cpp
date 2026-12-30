@@ -1,10 +1,12 @@
 #include "utils/ShaderLoader.h"
+#include "core/AppPaths.h"
 
 #include <array>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
 #include <stdexcept>
+#include <string>
 #include <vector>
 
 namespace {
@@ -28,14 +30,13 @@ namespace {
         }
         return std::string(buffer.data());
     }
-}
-
-namespace ShaderLoader {
     std::string loadTextFile(std::string_view relativePath) {
         const std::filesystem::path rel(relativePath);
         // Support running from the source tree, build tree, installed tree, and
         // unpacked release archives where shaders live next to the executable.
-        const std::array<std::filesystem::path, 5> candidates = {
+        const auto resources = AppPaths::runtimeResources();
+        const std::array<std::filesystem::path, 6> candidates = {
+            resources.empty() ? std::filesystem::path{} : resources / "shaders" / rel.filename(),
             rel,
             std::filesystem::path("shaders") / rel.filename(),
             std::filesystem::path("../shaders") / rel.filename(),
@@ -44,6 +45,7 @@ namespace ShaderLoader {
         };
 
         for (const auto &path: candidates) {
+            if (path.empty()) continue;
             std::ifstream file(path, std::ios::in | std::ios::binary);
             if (!file) continue;
 
@@ -55,7 +57,7 @@ namespace ShaderLoader {
         throw std::runtime_error("Unable to load shader file: " + std::string(relativePath));
     }
 
-    GLuint compile(GLenum type, std::string_view source, std::string_view debugName) {
+    GLuint compileShader(GLenum type, std::string_view source, std::string_view debugName) {
         GLuint shader = glCreateShader(type);
         const char *sourcePtr = source.data();
         const GLint sourceLength = static_cast<GLint>(source.size());
@@ -74,13 +76,21 @@ namespace ShaderLoader {
 
         return shader;
     }
+}
 
+namespace ShaderLoader {
     GLuint createProgramFromFiles(std::string_view vertexPath, std::string_view fragmentPath) {
         const std::string vertexSource = loadTextFile(vertexPath);
         const std::string fragmentSource = loadTextFile(fragmentPath);
 
-        const GLuint vertex = compile(GL_VERTEX_SHADER, vertexSource, vertexPath);
-        const GLuint fragment = compile(GL_FRAGMENT_SHADER, fragmentSource, fragmentPath);
+        const GLuint vertex = compileShader(GL_VERTEX_SHADER, vertexSource, vertexPath);
+        GLuint fragment = 0;
+        try {
+            fragment = compileShader(GL_FRAGMENT_SHADER, fragmentSource, fragmentPath);
+        } catch (...) {
+            glDeleteShader(vertex);
+            throw;
+        }
 
         GLuint program = glCreateProgram();
         glAttachShader(program, vertex);

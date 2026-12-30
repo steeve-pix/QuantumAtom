@@ -24,11 +24,9 @@ public:
 
     /**
      * @brief Updates camera state and applies smoothing.
-     * @param width Viewport width
-     * @param height Viewport height
      * @param deltaTime Time elapsed since the last frame
      */
-    void update(int width, int height, float deltaTime);
+    void update(float deltaTime);
 
     /**
      * @brief Pans the camera's look-at target.
@@ -37,19 +35,18 @@ public:
      */
     void pan(float deltaX, float deltaY);
 
+    /** @brief Computes projection * view for shader upload. */
+    glm::mat4 getViewProjectionMatrix(int width, int height) const;
+
     /**
      * @brief Computes the view matrix.
      * @return 4x4 view transformation matrix
      */
     glm::mat4 getViewMatrix() const;
 
+private:
     /**
      * @brief Computes the projection matrix for the current viewport.
      */
     glm::mat4 getProjectionMatrix(int width, int height) const;
-
-    /**
-     * @brief Computes projection * view for shader upload.
-     */
-    glm::mat4 getViewProjectionMatrix(int width, int height) const;
 };

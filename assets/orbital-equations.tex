@@ -1,0 +1,63 @@
+\documentclass[border=1pt]{standalone}
+\usepackage{amsmath}
+\usepackage{stix2}
+\usepackage{xcolor}
+\definecolor{Ink}{HTML}{EEF3FA}
+\definecolor{Principal}{HTML}{72D0FF}
+\definecolor{Angular}{HTML}{FFA777}
+\definecolor{Magnetic}{HTML}{8FE1A1}
+\definecolor{Wave}{HTML}{FFDA79}
+\definecolor{Rule}{HTML}{34455A}
+\newcommand{\qn}{\textcolor{Principal}{n}}
+\newcommand{\ql}{\textcolor{Angular}{\ell}}
+\newcommand{\qm}{\textcolor{Magnetic}{m}}
+\newcommand{\orbital}{\textcolor{Wave}{\psi}_{\qn\ql\qm}}
+\newcommand{\radial}{R_{\qn\ql}}
+\newcommand{\sectionlabel}[1]{%
+  \par\noindent{\normalsize\bfseries #1}\par\vspace{2pt}%
+  \noindent\textcolor{Rule}{\rule{\linewidth}{0.4pt}}\par}
+\newcommand{\mathline}[1]{\par\noindent\mbox{\(\displaystyle #1\)}\par\vspace{4pt}}
+\newcommand{\wavefunctionSection}{%
+\sectionlabel{Wavefunction}
+\mathline{\orbital(r,\theta,\phi)=\radial(r)\,Y_{\ql}^{\qm}(\theta,\phi)}
+\mathline{\radial(r)=C_{\qn\ql}\,e^{-\rho/2}\,\rho^{\ql}\,L_{\qn-\ql-1}^{2\ql+1}(\rho)}
+\mathline{C_{\qn\ql}=\sqrt{\left(\frac{2}{\qn a_0}\right)^3
+  \frac{(\qn-\ql-1)!}{2\qn(\qn+\ql)!}}}
+\mathline{\rho=\frac{2r}{\qn a_0}}
+}
+\newcommand{\probabilitySection}{%
+\sectionlabel{Probability}
+\mathline{p(\mathbf r)=|\orbital(\mathbf r)|^2}
+\mathline{p_r(r)=r^2|\radial(r)|^2}
+\mathline{\int_{\mathbb R^3}p(\mathbf r)\,\mathrm d^3\mathbf r=1}
+}
+\newcommand{\energySection}{%
+\sectionlabel{Hydrogen energy and nodes}
+\mathline{E_{\qn}\approx-\frac{13.6\,\mathrm{eV}}{\qn^2}}
+\mathline{N_{\mathrm{radial}}=\qn-\ql-1
+  \qquad N_{\mathrm{polar}}=\ql-|\qm|}
+}
+\begin{document}
+\color{Ink}
+\ifdefined\CompactEquation
+  \begin{minipage}{171pt}
+    \wavefunctionSection
+    \vspace{4pt}
+    \probabilitySection
+    \vspace{4pt}
+    \energySection
+  \end{minipage}
+\else
+  \begin{minipage}[t]{171pt}
+    \vspace{0pt}
+    \wavefunctionSection
+  \end{minipage}%
+  \hspace{17pt}%
+  \begin{minipage}[t]{171pt}
+    \vspace{0pt}
+    \probabilitySection
+    \vspace{4pt}
+    \energySection
+  \end{minipage}
+\fi
+\end{document}

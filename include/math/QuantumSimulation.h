@@ -21,7 +21,14 @@ public:
      */
     static float computeProbability(float r, float theta, float phi, const QuantumState &state);
 
+    // Signed amplitude before applying the azimuthal factor; equivalently,
+    // the complex orbital evaluated on the phi = 0 meridian.
+    static float computeMeridianAmplitude(float r, float theta, const QuantumState &state);
+
 private:
+    // Polar amplitude of the spherical harmonic, without its azimuthal factor.
+    static float sphericalHarmonicMeridian(int l, int m, float theta);
+
     /**
      * @brief Computes the associated Legendre polynomial P_l^m(x).
      */
@@ -32,8 +39,4 @@ private:
      */
     static float associatedLaguerre(int k, int alpha, float x);
 
-    /**
-     * @brief Computes |Y_l^m(theta, phi)|^2 for a stationary hydrogen-like state.
-     */
-    static float sphericalHarmonicProbability(int l, int m, float theta);
 };

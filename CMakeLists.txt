@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.24)
 
 project(QuantumAtom
-    VERSION 2.0.1
+    VERSION 2.1.0
     DESCRIPTION "Real-time hydrogen-like atomic orbital visualizer"
     HOMEPAGE_URL "https://github.com/steeve-pix/QuantumAtom"
     LANGUAGES C CXX
@@ -19,10 +19,11 @@ option(QUANTUMATOM_WITH_DEBUG_SYMBOLS "Emit debug symbols for optimized builds" 
 option(QUANTUMATOM_STATIC_MSVC_RUNTIME "Statically link the MSVC runtime when building with Visual Studio/MSVC" ON)
 option(QUANTUMATOM_STATIC_MINGW_RUNTIME "Statically link libgcc/libstdc++ when building with MinGW" ON)
 option(QUANTUMATOM_FETCH_DEPS "Fetch dependencies that are not found by find_package/vcpkg" ON)
+option(QUANTUMATOM_MACOS_BUNDLE "Package the macOS executable as an application" ON)
 option(QUANTUMATOM_WINDOWS_GUI "Build the Windows executable without an attached console window" ON)
 
-set(QUANTUMATOM_MAX_N "8" CACHE STRING "Maximum supported principal quantum number")
-set(QUANTUMATOM_DEFAULT_POINTS "120000" CACHE STRING "Default point-cloud sample count")
+set(QUANTUMATOM_MAX_N "10" CACHE STRING "Maximum supported principal quantum number")
+set(QUANTUMATOM_DEFAULT_POINTS "10000" CACHE STRING "Default point-cloud sample count")
 
 if(MSVC AND QUANTUMATOM_STATIC_MSVC_RUNTIME)
     set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
@@ -39,7 +40,10 @@ configure_file(
 # If users configure with a vcpkg toolchain, these find_package calls pick up
 # vcpkg packages. Otherwise the project falls back to bundled/FetchContent deps.
 find_package(OpenGL REQUIRED)
-find_package(glfw3 CONFIG QUIET)
+# Use static GLFW for the default macOS app so it can run without Homebrew.
+if(NOT APPLE OR NOT QUANTUMATOM_FETCH_DEPS)
+    find_package(glfw3 CONFIG QUIET)
+endif()
 
 if(NOT glfw3_FOUND)
     if(NOT QUANTUMATOM_FETCH_DEPS)
@@ -56,6 +60,9 @@ if(NOT glfw3_FOUND)
     set(GLFW_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
     set(GLFW_BUILD_TESTS OFF CACHE BOOL "" FORCE)
     set(GLFW_INSTALL OFF CACHE BOOL "" FORCE)
+    if(APPLE)
+        set(GLFW_LIBRARY_TYPE STATIC)
+    endif()
     if(UNIX AND NOT APPLE)
         # GitHub's Ubuntu runners do not always include wayland-scanner. Build
         # GLFW's X11 backend in CI/fallback builds to keep Linux packages light.
@@ -89,10 +96,15 @@ if(NOT TARGET glm::glm)
     endif()
 endif()
 
+set(QUANTUMATOM_GLM_TARGET glm::glm)
+if(APPLE AND TARGET glm::glm-header-only)
+    set(QUANTUMATOM_GLM_TARGET glm::glm-header-only)
+endif()
+
 find_path(STB_INCLUDE_DIR stb_image_write.h)
-if(NOT STB_INCLUDE_DIR)
+if(NOT STB_INCLUDE_DIR OR NOT EXISTS "${STB_INCLUDE_DIR}/stb_image.h")
     if(NOT QUANTUMATOM_FETCH_DEPS)
-        message(FATAL_ERROR "stb_image_write.h was not found. Reconfigure with QUANTUMATOM_FETCH_DEPS=ON.")
+        message(FATAL_ERROR "The stb image headers were not found. Reconfigure with QUANTUMATOM_FETCH_DEPS=ON.")
     endif()
 
     FetchContent_Declare(
@@ -105,7 +117,9 @@ if(NOT STB_INCLUDE_DIR)
     set(STB_INCLUDE_DIR ${stb_SOURCE_DIR})
 endif()
 
-find_package(glad CONFIG QUIET)
+if(NOT APPLE)
+    find_package(glad CONFIG QUIET)
+endif()
 set(QUANTUMATOM_GLAD_TARGET "")
 if(TARGET glad::glad)
     set(QUANTUMATOM_GLAD_TARGET glad::glad)
@@ -166,11 +180,35 @@ set(QUANTUMATOM_SOURCES
     src/physics/QuantumSimulation.cpp
     src/graphics/ShaderLoader.cpp
     src/core/AppConfig.cpp
+    src/core/AppPaths.cpp
     src/core/Engine.cpp
 )
 
 add_executable(QuantumAtom ${QUANTUMATOM_SOURCES})
-if(WIN32 AND QUANTUMATOM_WINDOWS_GUI)
+set(QUANTUMATOM_ASSETS
+    assets/orbital-equations.png
+    assets/orbital-equations-compact.png
+    assets/JetBrainsMono-Regular.ttf
+    assets/JetBrainsMono-OFL.txt
+)
+if(APPLE)
+    find_library(QUANTUMATOM_CORE_FOUNDATION CoreFoundation REQUIRED)
+    target_link_libraries(QuantumAtom PRIVATE ${QUANTUMATOM_CORE_FOUNDATION})
+endif()
+if(APPLE AND QUANTUMATOM_MACOS_BUNDLE)
+    set_target_properties(QuantumAtom PROPERTIES
+        MACOSX_BUNDLE TRUE
+        MACOSX_BUNDLE_GUI_IDENTIFIER "com.bydimitry.quantumatom"
+        MACOSX_BUNDLE_BUNDLE_NAME "QuantumAtom"
+        MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
+        MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
+    )
+    file(GLOB QUANTUMATOM_SHADERS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/*.glsl")
+    set_source_files_properties(${QUANTUMATOM_SHADERS} PROPERTIES MACOSX_PACKAGE_LOCATION "Resources/shaders")
+    set_source_files_properties(config/QuantumAtom.ini PROPERTIES MACOSX_PACKAGE_LOCATION "Resources/config")
+    set_source_files_properties(${QUANTUMATOM_ASSETS} PROPERTIES MACOSX_PACKAGE_LOCATION "Resources/assets")
+    target_sources(QuantumAtom PRIVATE ${QUANTUMATOM_SHADERS} config/QuantumAtom.ini ${QUANTUMATOM_ASSETS})
+elseif(WIN32 AND QUANTUMATOM_WINDOWS_GUI)
     set_target_properties(QuantumAtom PROPERTIES WIN32_EXECUTABLE TRUE)
     if(MSVC)
         target_link_options(QuantumAtom PRIVATE /ENTRY:mainCRTStartup)
@@ -186,15 +224,14 @@ target_compile_definitions(QuantumAtom PRIVATE
     QUANTUMATOM_DEFAULT_POINT_COUNT=${QUANTUMATOM_DEFAULT_POINTS}
 )
 target_link_libraries(QuantumAtom PRIVATE
-    glfw
     ${QUANTUMATOM_GLAD_TARGET}
-    glm::glm
+    ${QUANTUMATOM_GLM_TARGET}
     imgui
     OpenGL::GL
 )
 
 if(MSVC)
-    target_compile_options(QuantumAtom PRIVATE /W4 /permissive-)
+    target_compile_options(QuantumAtom PRIVATE /W4 /permissive- /utf-8)
     if(QUANTUMATOM_WITH_DEBUG_SYMBOLS)
         target_compile_options(QuantumAtom PRIVATE $<$<CONFIG:Release>:/Zi>)
         target_link_options(QuantumAtom PRIVATE $<$<CONFIG:Release>:/DEBUG>)
@@ -210,23 +247,31 @@ if(MINGW AND QUANTUMATOM_STATIC_MINGW_RUNTIME)
     target_link_options(QuantumAtom PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 
-add_custom_target(copy_runtime_assets
-    COMMAND ${CMAKE_COMMAND} -E copy_directory
-            ${CMAKE_CURRENT_SOURCE_DIR}/shaders
-            $<TARGET_FILE_DIR:QuantumAtom>/shaders
-    COMMAND ${CMAKE_COMMAND} -E copy_directory
-            ${CMAKE_CURRENT_SOURCE_DIR}/config
-            $<TARGET_FILE_DIR:QuantumAtom>/config
-    COMMENT "Copying shaders and default configuration"
-)
-add_dependencies(QuantumAtom copy_runtime_assets)
+if(NOT APPLE OR NOT QUANTUMATOM_MACOS_BUNDLE)
+    add_custom_target(copy_runtime_assets
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+                ${CMAKE_CURRENT_SOURCE_DIR}/shaders
+                $<TARGET_FILE_DIR:QuantumAtom>/shaders
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+                ${CMAKE_CURRENT_SOURCE_DIR}/config
+                $<TARGET_FILE_DIR:QuantumAtom>/config
+        COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:QuantumAtom>/assets
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                ${QUANTUMATOM_ASSETS}
+                $<TARGET_FILE_DIR:QuantumAtom>/assets
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+        VERBATIM
+        COMMENT "Copying runtime resources"
+    )
+    add_dependencies(QuantumAtom copy_runtime_assets)
+    install(DIRECTORY shaders config DESTINATION .)
+    install(FILES ${QUANTUMATOM_ASSETS} DESTINATION assets)
+endif()
 
 install(TARGETS QuantumAtom
     RUNTIME DESTINATION .
     BUNDLE DESTINATION .
 )
-install(DIRECTORY shaders DESTINATION .)
-install(DIRECTORY config DESTINATION .)
 install(DIRECTORY samples DESTINATION .)
 install(DIRECTORY docs DESTINATION .)
 install(FILES README.md LICENSE DESTINATION .)
