@@ -124,11 +124,9 @@ PNG files go to `~/Library/Application Support/QuantumAtom/screenshots/` on macO
 
 ## Physics model
 
-$$
-\psi_{n\ell m}(r,\theta,\phi) = R_{n\ell}(r)Y_{\ell}^{m}(\theta,\phi)
-\qquad
-P(r,\theta,\phi) = |\psi_{n\ell m}(r,\theta,\phi)|^2
-$$
+ψ<sub>nℓm</sub>(r, θ, φ) = R<sub>nℓ</sub>(r) Y<sub>ℓ</sub><sup>m</sup>(θ, φ)
+
+P(r, θ, φ) = |ψ<sub>nℓm</sub>(r, θ, φ)|²
 
 The radial factor uses associated Laguerre polynomials. The polar factor uses associated Legendre polynomials. The slice shader samples the rotated coordinates in a cached amplitude texture. The cloud generator samples radius and cos θ with the radial volume factor r². It samples φ uniformly for complex states and weights it by the squared angular factor for real states.
 
