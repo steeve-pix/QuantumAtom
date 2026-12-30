@@ -1,105 +1,138 @@
 # QuantumAtom
 
-![Build](https://github.com/steeve-pix/Atom/actions/workflows/build.yml/badge.svg)
+[![Build](https://github.com/steeve-pix/QuantumAtom/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/steeve-pix/QuantumAtom/actions/workflows/build.yml) · [Downloads](https://github.com/steeve-pix/QuantumAtom/releases) · [Startup settings](#runtime-configuration) · [Build from source](#build-from-source)
 
-Real-time C++23 and OpenGL visualizer for hydrogen-like atomic orbitals.
+Explore hydrogen-like orbitals through a plane that passes through the nucleus. Rotate the orbital, follow the dark gaps between lobes, and compare states from **1s through n = 10**.
 
-QuantumAtom renders analytical hydrogen-like wavefunctions as interactive 3D probability clouds. It is built for fast educational exploration: choose quantum numbers, watch the cloud regenerate in the background, switch rendering modes, clip into the orbital, and export screenshots.
+![QuantumAtom showing a tilted 5f density slice in Inferno next to the orbital gallery](docs/media/5f-slice.png)
 
-## Features
+*5f · n = 5, ℓ = 3, m = 1. The dark ring marks a radial node. The dark lines through the center show where angular nodes intersect the slice.*
 
-- Hydrogen-like orbital visualization up to `n = 10`.
-- Responsive high-`n` generation with background workers, preview clouds, progressive refinement, and cache reuse.
-- OpenGL point-cloud renderer with shader-side clipping and Inferno coloring.
-- Density points and smooth 2D slices.
-- Orbital and display controls, a hydrogen equation reference, and direct PNG export.
-- Orbital presets from `1s` through high angular-momentum `n=10` states.
-- PNG screenshot export using `stb_image_write`.
-- Runtime configuration through `config/QuantumAtom.ini`.
-- CMake install rules, CPack packages, and GitHub Actions builds for Windows, Linux, and macOS.
+## Explore a density slice
 
-## Quick Start
+1. Select **Density slice** in the top bar. In **Orbitals**, choose **4f** or set **n = 4, ℓ = 3, m = 0**.
+2. Open **Display → Rotation** and press **Play**. The orbital turns through a fixed plane. The preview gallery follows the same rotation.
+3. Drag horizontally to roll the slice or vertically to tilt the orbital. Dragging pauses playback. **Reset pose** restores the starting angle and keeps your speed settings.
 
-```bash
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build --config Release --parallel
+| 4f at the starting angle | The same 4f after 1⅓ seconds |
+| --- | --- |
+| ![Upright 4f cross-section with six lobes](docs/media/4f-upright.png) | ![4f tilted 32 degrees about X and rolled 48 degrees about Z](docs/media/4f-tilted.png) |
+
+Playback starts paused. The default rates are **X 24°/s, Y 0°/s, Z 36°/s**, applied in that order. Each slider runs from −120°/s to +120°/s. Set a rate to zero to hold that axis still. Switching views preserves the orbital pose.
+
+### Compare magnetic quantum numbers
+
+Select **Complex |ψ|²** and **Inferno**, then hold n and ℓ fixed while changing m. Opposite values of m have the same complex probability density. The upright starting cut passes through the polar axis so you can compare the lobes at each step.
+
+![7h density slice with a ring of outer lobes and a smaller ring inside it](docs/media/7h-slice.png)
+
+*7h · n = 7, ℓ = 5, m = 2. Color intensity adapts to the orbital and stays fixed through rotation. Compare shapes across images, since the same color can represent different absolute densities.*
+
+### See the sign of the wavefunction
+
+Choose **4f+**, reset the pose, and select **±ψ sign** in **Display**. This selects the **Real** basis. Amber shows positive amplitude and blue shows negative amplitude. Open **Equations** to see how the radial and angular factors combine.
+
+![Real 4f orbital showing six alternating amber and blue lobes above the hydrogen equations panel](docs/media/4f-sign.png)
+
+For real orbitals, positive m uses a cosine and negative m uses a sine. When |m| = ℓ > 0, the initial slice passes through the equator to reveal all the azimuthal lobes. **Inferno** shows squared amplitude in either basis.
+
+<details>
+<summary><strong>Density points · inspect the 3D cloud</strong></summary>
+
+Switch to **Density points** to see samples from the same probability distribution. The axes rotate with the cloud. X is red, Y is green, and Z is blue. Use **Display → Clipping** to look inside.
+
+![Rotated 4f cloud with red, green and blue axes](docs/media/4f-cloud.png)
+
+This 4f example uses 52,000 automatic points, point size 3, and intensity 1.45×. Automatic sampling starts at 10,000 points for 1s and increases with orbital complexity. Larger clouds show a preview while the background worker finishes sampling.
+
+</details>
+
+## Downloads
+
+Choose a package from [GitHub Releases](https://github.com/steeve-pix/QuantumAtom/releases). Extract the archive before launching.
+
+| Platform | Package suffix | Launch |
+| --- | --- | --- |
+| macOS 12+ on Apple Silicon or Intel | `macos-universal.zip` | Open `QuantumAtom.app` |
+| Intel Mac, standalone executable | `macos-intel-exec.zip` | Run `./QuantumAtom` |
+| Windows x64 | `windows-x64.zip` | Open `QuantumAtom.exe` |
+| Linux x64 with X11 | `linux-x64.tar.gz` | Run `./QuantumAtom` |
+
+The macOS app contains its resources. For standalone builds, keep `assets/`, `config/`, and `shaders/` alongside the executable. Mac packages use ad hoc signatures and are not notarized.
+
+## Runtime configuration
+
+**Start in Density slice** by setting `renderMode=5`. The shipped default is Density points (`0`). Keep `configVersion=1` so the loader recognizes the file. Changes made in the interface last for the current session.
+
+- **macOS** — create `~/Library/Application Support/QuantumAtom/QuantumAtom.ini`. This file takes precedence over the packaged defaults.
+- **Windows and Linux** — edit `config/QuantumAtom.ini` beside the executable.
+- **Source builds** — edit [config/QuantumAtom.ini](config/QuantumAtom.ini) and rebuild.
+
+A minimal slice-first configuration looks like this.
+
+```ini
+configVersion=1
+renderMode=5
+colorIntensity=1.0
 ```
 
-On macOS, open `build/QuantumAtom.app` in Finder, or run:
+<details>
+<summary><strong>All shipped defaults and supported ranges</strong></summary>
 
-```bash
-open build/QuantumAtom.app
+```ini
+configVersion=1
+windowWidth=1280
+windowHeight=720
+pointCount=10000
+automaticPointCount=true
+pointSize=32.0
+colorIntensity=1.0
+animationSpeed=1.0
+clipEnabled=false
+clipPlane=0.0
+clipMode=2
+vsync=true
+renderMode=0
 ```
 
-On Linux, run:
+| Setting | Behavior |
+| --- | --- |
+| `windowWidth`, `windowHeight` | 800–7680 and 600–4320 pixels |
+| `vsync` | Synchronize drawing with the display refresh |
+| `colorIntensity` | 0.1–10 multiplier on automatic brightness |
+| `pointCount`, `automaticPointCount` | 10,000–600,000 points. Set automatic mode explicitly to `true` to scale the count from the configured base. Supplying only a count fixes the budget. |
+| `pointSize` | 1.5–32, scaled by perspective |
+| `animationSpeed` | 0–4 multiplier for particle drift during playback in complex clouds with nonzero m. XYZ rotation speeds are session controls. |
+| `clipEnabled`, `clipMode` | Enable clipping in Density points. Choose `0` for an X plane, `1` for the positive XY quadrant, or `2` for the positive XYZ octant. |
+| `clipPlane` | X position from −600 to 600 in mode `0` |
 
-```bash
-./build/QuantumAtom
-```
+</details>
 
-On Windows, the executable is usually:
-
-```powershell
-.\build\QuantumAtom.exe
-```
-
-The macOS app includes its shaders, default configuration, and equation artwork in the bundle. On Linux and Windows, distribute the `shaders/`, `config/`, and `assets/` directories alongside the executable.
-
-## Controls
+## Controls and export
 
 | Input | Action |
 | --- | --- |
-| Left mouse drag | Pause playback and rotate the orbital |
-| Right mouse drag | Pan camera |
-| Shift + left mouse drag | Pan camera |
-| Mouse wheel | Zoom |
-| Up / Down | Change `n` |
-| `C` | Toggle clipping |
-| `S` | Save PNG screenshot |
-| `R` or Space | Reset the app to launch state |
-| ImGui tabs | Edit quantum numbers, rendering, camera, export, and info settings |
+| Left drag | Pause and rotate |
+| Right drag or Shift + left drag | Pan in Density points |
+| Scroll wheel | Zoom in Density points |
+| ↑ / ↓ | Change n |
+| `C` | Toggle point cloud clipping |
+| `S` or **Save PNG** | Capture the workspace |
+| `R` or Space | Restore launch settings and reset the orbital |
 
-## UI Overview
+PNG files go to `~/Library/Application Support/QuantumAtom/screenshots/` on macOS and `screenshots/` in the working directory on Windows and Linux.
 
-The top bar switches between **Density points** and **Density slice**. The sidebar contains the orbital and display controls.
+## Physics model
 
-| Tab | Purpose |
-| --- | --- |
-| Orbitals | Browse density previews or edit `n`, `l`, and `m` |
-| Display | Adjust the basis, color, point cloud, camera, and diagnostics |
+$$
+\psi_{n\ell m}(r,\theta,\phi) = R_{n\ell}(r)Y_{\ell}^{m}(\theta,\phi)
+\qquad
+P(r,\theta,\phi) = |\psi_{n\ell m}(r,\theta,\phi)|^2
+$$
 
-**Equations** opens a scrollable reference beneath the orbital with the wavefunction, probability distributions, hydrogen energy, and node counts. **Save PNG** captures the workspace.
+The radial factor uses associated Laguerre polynomials. The polar factor uses associated Legendre polynomials. The slice shader samples the rotated coordinates in a cached amplitude texture. The cloud generator samples radius and cos θ with the radial volume factor r². It samples φ uniformly for complex states and weights it by the squared angular factor for real states.
 
-Select **Density slice** in the top bar to view the selected orbital's probability density on a plane through the nucleus. The Inferno scale is normalized to each orbital so its lobes and nodes are visible across quantum states.
-
-Both views offer **Complex |ψ|²** and **Real**. The real basis uses cosine for positive `m` and sine for negative `m`. **Inferno** shows probability density in either basis. **±ψ sign** selects the real basis and uses amber for positive amplitudes and blue for negative amplitudes.
-
-Slices use an upright plane through the polar axis so the shapes can be compared across `m`. Real orbitals where `|m| = l > 0` use an equatorial cut to show all of their azimuthal lobes.
-
-Color adapts to each orbital and the active slice basis. **Color intensity** is a manual multiplier on top of that automatic scale, with `1.00x` as the default.
-
-**Display → Rotation** starts paused. Play turns the orbital about X, then Y, then Z at 24, 0, and 36 degrees per second by default. Negative rates reverse direction. The gallery follows the same pose. **Reset pose** stops playback and restores the initial orientation without changing the rates. In Density slice, drag horizontally to roll and vertically to tilt the orbital through the fixed plane. In Density points, drag to turn the cloud and its axes together.
-
-**Automatic point count** starts at 10,000 for 1s and adds samples for larger shells and finer nodal structure. Turn it off in **Display** to set a fixed count.
-
-In **Density points**, the axes extend from the nucleus in red (X), green (Y), and blue (Z). Toggle them with **Show XYZ axes** in **Display**.
-
-## Physics Model
-
-QuantumAtom visualizes a single-electron hydrogen-like orbital:
-
-```text
-psi_nlm(r, theta, phi) = R_nl(r) Y_l^m(theta, phi)
-rho(r, theta, phi) = |psi_nlm(r, theta, phi)|^2
-```
-
-The radial component uses associated Laguerre polynomials. The angular component uses normalized associated Legendre polynomials for the spherical harmonic probability.
-
-For rendering, QuantumAtom samples `rho * r^2` on a radial/theta density grid, then samples `phi` uniformly. This avoids the worst stalls of raw rejection sampling and keeps high-`n` orbitals usable.
-
-This is an educational visualization of analytical orbitals, not a many-electron chemistry solver.
-
-## Build Requirements
+## Build from source
 
 - CMake 3.24 or newer
 - C++23 compiler
@@ -120,7 +153,15 @@ cmake --build build --parallel
 
 When GLFW is fetched by CMake on Linux, QuantumAtom builds GLFW's X11 backend and disables Wayland in that fallback path. This keeps CI and clean Ubuntu builds from requiring `wayland-scanner`.
 
-### Windows Release Packages
+### Windows with Visual Studio
+
+Run these commands in a Developer PowerShell with the C++ tools installed.
+
+```powershell
+cmake -S . -B build -A x64
+cmake --build build --config Release --parallel
+.\build\Release\QuantumAtom.exe
+```
 
 Windows Release builds made with MSVC statically link the Visual C++ runtime by default (`QUANTUMATOM_STATIC_MSVC_RUNTIME=ON`). This avoids missing `VCRUNTIME140.dll`, `VCRUNTIME140_1.dll`, or `MSVCP140.dll` errors on computers without Visual Studio. Distribute the CPack `.zip` or the `dist/QuantumAtom` folder with the runtime resources it includes.
 
@@ -144,7 +185,7 @@ cmake --build build --parallel
 open build/QuantumAtom.app
 ```
 
-The universal app runs on Apple Silicon and Intel Macs. For the separate Intel executable, configure with `-DCMAKE_OSX_ARCHITECTURES=x86_64 -DQUANTUMATOM_MACOS_BUNDLE=OFF`. Keep `assets/`, `config/`, and `shaders/` alongside the executable. macOS release builds use ad hoc signatures and are not notarized.
+For a universal app, add `-DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"` to the configure command. For the separate Intel executable, configure with `-DCMAKE_OSX_ARCHITECTURES=x86_64 -DQUANTUMATOM_MACOS_BUNDLE=OFF`.
 
 ## Dependencies
 
@@ -170,13 +211,10 @@ The tracked `third_party/glad` loader keeps OpenGL setup predictable even withou
 | `QUANTUMATOM_FETCH_DEPS` | `ON` | Fetch missing dependencies |
 | `QUANTUMATOM_STATIC_MSVC_RUNTIME` | `ON` | Statically link the Visual C++ runtime for MSVC builds |
 | `QUANTUMATOM_STATIC_MINGW_RUNTIME` | `ON` | Statically link MinGW runtime libraries |
+| `QUANTUMATOM_MACOS_BUNDLE` | `ON` | Build a macOS app bundle. Switch off for a standalone executable. |
 | `QUANTUMATOM_WINDOWS_GUI` | `ON` | Build the Windows executable without an attached console window |
 
-Example:
-
-```bash
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DQUANTUMATOM_MAX_N=10 -DQUANTUMATOM_DEFAULT_POINTS=250000
-```
+The runtime `pointCount` setting takes precedence over the compiled fallback.
 
 ## Install and Package
 
@@ -185,90 +223,7 @@ cmake --install build --config Release --prefix dist/QuantumAtom
 cmake --build build --target package --config Release
 ```
 
-CPack creates `.zip` and `.tar.gz` packages. On macOS, the package contains `QuantumAtom.app`. On Linux and Windows, it contains the executable and its runtime directories.
-
-## Runtime Configuration
-
-Defaults live in `config/QuantumAtom.ini`. The app reads this file from common build/install locations at startup. Rendering changes made in the UI last for the current session. Edit the file directly to choose different startup defaults.
-
-On macOS, the build copies these defaults into the app bundle. To override them for an installed copy, create `~/Library/Application Support/QuantumAtom/QuantumAtom.ini` with `configVersion=1` and your settings.
-
-Older config files without `configVersion=1` are treated as saved session snapshots and ignored. To set custom startup defaults, use the current config format and keep that marker.
-
-Common fields:
-
-```ini
-configVersion=1
-pointCount=10000
-automaticPointCount=true
-pointSize=32.0
-clipEnabled=false
-clipMode=2
-renderMode=0
-```
-
-Clip modes:
-
-| Value | Mode |
-| --- | --- |
-| `0` | Adjustable X plane |
-| `1` | Positive X/Y quadrant |
-| `2` | Positive X/Y/Z octant |
-
-## Performance Notes
-
-High principal quantum numbers are expensive because the orbital radius and node count grow quickly. QuantumAtom keeps the interface responsive by:
-
-- generating clouds on a background thread;
-- limiting density-grid work for high `n`;
-- showing a lower-resolution preview before full refinement;
-- caching finished `(n, l, m, pointCount, basis)` clouds;
-- keeping clipping, Inferno coloring, and render modes on the GPU.
-
-For older integrated GPUs, start around `100000` to `200000` points. Increase the point count after the target orbital is cached. The UI limit is `600000` points.
-
-## Gallery and Screenshots
-
-Select **Save PNG** above the orbital or press `S`. On macOS, screenshots go to `~/Library/Application Support/QuantumAtom/screenshots/`. On Linux and Windows, they go to `screenshots/` in the working directory.
-
-Tracked README media lives in `docs/media/`. The gallery below was captured from the native app in a maximized desktop window.
-
-<img src="docs/media/quantumatom-1s-density.png" alt="1s density point cloud" width="420">
-
-## Repository Layout
-
-```text
-include/core/          Engine and runtime configuration
-include/math/          Quantum probability calculations
-include/utils/         Camera, shared types, shader loading, OpenGL loader include
-src/core/              Engine and config implementations
-shaders/               GLSL 330 renderer programs
-config/                Default runtime settings
-samples/               Small educational/sample data files
-docs/media/            README and release screenshots
-.github/workflows/     CI and packaging workflow
-```
-
-The math engine evaluates the radial and polar amplitudes. The cloud worker samples that density to produce a preview and, for larger budgets, a refined cloud. The render thread uploads those results, draws the active density mode, and displays the preset gallery and equation reference.
-
-## Releases
-
-The GitHub Actions workflow builds Release packages for Windows, Linux, and macOS. Pull requests and pushes produce build artifacts. Tags matching `v*` publish a GitHub Release after all four packages build successfully. Choose the universal macOS app, Intel Mac executable, Windows x64 ZIP, or Linux x64 tarball.
-
-## Project Metadata
-
-Suggested GitHub topics:
-
-```text
-cpp23, opengl, glfw, imgui, glm, cmake, scientific-visualization,
-quantum-mechanics, hydrogen-atom, atomic-orbitals, wavefunction
-```
-
-Short description:
-
-```text
-Real-time C++23/OpenGL hydrogen-like atomic orbital visualizer.
-```
+CPack creates `.zip` and `.tar.gz` packages. By default the macOS package contains `QuantumAtom.app`. On Linux and Windows, it contains the executable and its runtime directories.
 
 ## Contributing
 
