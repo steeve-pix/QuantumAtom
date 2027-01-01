@@ -38,7 +38,7 @@ jobs:
             archive: ZIP
             options: '-DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0'
           - name: Intel Mac executable
-            os: macos-15
+            os: macos-15-intel
             system: macos-intel-exec
             archive: ZIP
             options: '-DCMAKE_OSX_ARCHITECTURES=x86_64 -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0 -DQUANTUMATOM_MACOS_BUNDLE=OFF'
